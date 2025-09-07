@@ -58,11 +58,16 @@ document.addEventListener("DOMContentLoaded", () => {
       button.removeEventListener("click", handleRemoverFavorito);
       button.addEventListener("click", handleRemoverFavorito);
     });
+    document.querySelectorAll(".clear-time").forEach((span) => {
+      span.removeEventListener("click", handleClearTime);
+      span.addEventListener("click", handleClearTime);
+    })
   }
 
   function handleSyncFavorito() {
     const idFavorito = this.getAttribute("id-favorito");
-    syncFavorito(idFavorito);
+    const timeFavorito = document.querySelector(`#card-favorito-${idFavorito} input#tempo`)?.value;    
+    syncFavorito(idFavorito, timeFavorito);
   }
 
   function handleRemoverFavorito() {
@@ -70,15 +75,25 @@ document.addEventListener("DOMContentLoaded", () => {
     removerFavorito(idFavorito); // chama a função passando o id
   }
 
+  function handleClearTime() {
+    const idFavorito = this.getAttribute("id-favorito");
+    document.querySelector(`#card-favorito-${idFavorito} input#tempo`).value = '00:00:00';
+  }
+
   async function getFavoritos() {
     const result = await chrome.storage.local.get(["extensao-favoritos"]);
     const extensaoFavoritos = result["extensao-favoritos"];
-    return JSON.parse(extensaoFavoritos);
+    // return JSON.parse(extensaoFavoritos);
+    return extensaoFavoritos;
   }
 
-  function htmlFavorito(idFavorito, tituloFavorito, urlFavorito) {
+  function htmlFavorito(idFavorito, tituloFavorito, urlFavorito, timeFavorito) {
     const html = `<li id="card-favorito-${idFavorito}" class="card-favorito">
                 <h4 class="titulo-favorito">${tituloFavorito}</h4>
+                <div class="inputs-favorito">
+                  <input type="time" id="tempo" name="tempo" step="1" value="${timeFavorito ?? '00:00:00'}">
+                  <span class="clear-time" id-favorito="${idFavorito}">X</span>
+                </div>
                 <div class="botoes-favorito">
                     <a href="${urlFavorito}" target="_blank" class="link-ver-favorito"><button class="ver-favorito btn btn-secondary"><i class="fa fa-external-link"></i></button></a>
                     <button class="sync-favorito btn btn-primary" id-favorito="${idFavorito}">Sync</button>
@@ -98,7 +113,7 @@ document.addEventListener("DOMContentLoaded", () => {
     limparHtmlListaFavoritos();
     getFavoritos().then((extensaoFavoritos) => {
       const extensaoFavoritosHtml = extensaoFavoritos.map((fav) =>
-        htmlFavorito(fav.id, fav.titulo, fav.url)
+        htmlFavorito(fav.id, fav.titulo, fav.url, fav.time)
       );
       const extensaoFavoritosHtmlJoined = extensaoFavoritosHtml.join(" ");
       listaFavoritosElement.innerHTML = extensaoFavoritosHtmlJoined;
@@ -129,14 +144,14 @@ document.addEventListener("DOMContentLoaded", () => {
       });
   }
 
-  async function syncFavorito(idFavorito) {
+  async function syncFavorito(idFavorito, timeFavorito) {
     // pega url e title atual
     const urlAtual = await getCurrentTabUrl();
     const titleAtual = await getCurrentTabTitle();
     // atualiza url do bookmark pelo idFavorito
     await atualizaBookmark(idFavorito, urlAtual, titleAtual);
     // atualiza url do favorito storage
-    await atualizarFavorito(idFavorito, urlAtual);
+    await atualizarFavorito(idFavorito, urlAtual, timeFavorito);
     // atualiza url do link do element card
     atualizarLinkCardElement(idFavorito, urlAtual);
     // sucesso!
@@ -155,12 +170,13 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  function atualizarFavorito(idFavorito, urlFavorito) {
+  function atualizarFavorito(idFavorito, urlFavorito, timeFavorito) {
     return new Promise((resolve) => {
       getFavoritos().then((extensaoFavoritos) => {
         extensaoFavoritos.forEach((fav) => {
           if (fav.id == idFavorito) {
             fav.url = urlFavorito;
+            fav.time = timeFavorito;
           }
         });
         salvarNovoLocalStorage(extensaoFavoritos, true);
@@ -180,9 +196,8 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function salvarNovoLocalStorage(jsonLocalStorage, naoMontaListaFavorito) {
-    const jsonLocalStorageString = convertJsonToString(jsonLocalStorage);
     chrome.storage.local
-      .set({ "extensao-favoritos": jsonLocalStorageString })
+      .set({ "extensao-favoritos": jsonLocalStorage })
       .then(() => {
         if (!naoMontaListaFavorito) montaListaFavoritos();
       });
